@@ -6,23 +6,23 @@ from .models import User
 
 
 class RegisterSerializer(serializers.ModelSerializer):
-    """Validate input and create an inactive user (activated later by email)."""
-
-    email = serializers.EmailField(max_length=254)
+    email = serializers.EmailField(max_length=255)  # matches the model (255)
     password = serializers.CharField(
-        write_only=True,
-        max_length=128,
-        style={"input_type": "password"},
+        write_only=True, max_length=128, style={"input_type": "password"}
     )
 
     class Meta:
         model = User
         fields = ["email", "password", "first_name", "last_name"]
+        extra_kwargs = {
+            "first_name": {"required": True, "allow_blank": False},
+            "last_name": {"required": True, "allow_blank": False},
+        }
 
     def validate_email(self, value: str) -> str:
         value = value.lower()
         if User.objects.filter(email__iexact=value).exists():
-            raise serializers.ValidationError("A user with this email already exists.")
+            raise serializers.ValidationError("A user with that email already exists.")
         return value
 
     def validate(self, attrs):
