@@ -103,6 +103,19 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
+    "DEFAULT_THROTTLE_CLASSES": [
+    "rest_framework.throttling.AnonRateThrottle",
+    "rest_framework.throttling.UserRateThrottle",
+    "rest_framework.throttling.ScopedRateThrottle",
+    ],
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "100/hour",
+        "user": "1000/hour",
+        "login": "5/minute",
+        "register": "5/hour",
+        "password_reset": "3/hour",
+        "activate": "10/hour",
+    },
 }
 
 SIMPLE_JWT = {
@@ -117,3 +130,12 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Multi-tenant customer support platform API.",
     "VERSION": "0.1.0",
 }
+
+
+EMAIL_BACKEND = env(
+    "EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend"
+)
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="noreply@supportflow.local")
+FRONTEND_ACTIVATION_URL = env(
+    "FRONTEND_ACTIVATION_URL", default="http://localhost:3000/activate"
+)
