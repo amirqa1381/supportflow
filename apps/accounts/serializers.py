@@ -1,7 +1,9 @@
 from django.contrib.auth import password_validation
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils.http import urlsafe_base64_decode
 from rest_framework import serializers
 
+from .tokens import account_activation_token
 from .models import User
 
 
@@ -46,3 +48,25 @@ class RegisterSerializer(serializers.ModelSerializer):
             is_active=False,
             **validated_data,
         )
+    
+
+class ActivateSerializer(serializers.Serializer):
+    uid = serializers.CharField()
+    token = serializers.CharField()
+
+    def validate(self, attrs):
+        # One generic error for every failure, so nothing leaks.
+        invalid = serializers.ValidationError(
+            {"detail": "Activation link is invalid or has expired."}
+        )
+        try:
+            pk = urlsafe_base64_decode(attrs["uid"]).decode()
+            user = User.objects.filter(pk=pk).first()
+        except (ValueError, TypeError, OverflowError, DjangoValidationError):
+            raise invalid
+
+        if user is None or not account_activation_token.check_token(user, attrs["token"]):
+            raise invalid
+
+        attrs["user"] = user
+        return attrs

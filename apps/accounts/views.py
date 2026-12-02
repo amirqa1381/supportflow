@@ -1,9 +1,11 @@
 from django.db import IntegrityError, transaction
 from rest_framework import serializers
-from rest_framework.generics import CreateAPIView
+from rest_framework.generics import CreateAPIView, GenericAPIView
 from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
 
-from .serializers import RegisterSerializer
+from .emails import send_activation_email
+from .serializers import ActivateSerializer, RegisterSerializer
 
 
 class RegisterView(CreateAPIView):
@@ -15,8 +17,25 @@ class RegisterView(CreateAPIView):
     def perform_create(self, serializer):
         try:
             with transaction.atomic():
-                serializer.save()
+                user = serializer.save()
         except IntegrityError:
             raise serializers.ValidationError(
                 {"email": ["A user with this email already exists."]}
             )
+        # Only runs if the transaction really committed.
+        transaction.on_commit(lambda: send_activation_email(user))
+
+
+class ActivateAccountView(GenericAPIView):
+    serializer_class = ActivateSerializer
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_scope = "activate"
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.validated_data["user"]
+        user.is_active = True
+        user.save(update_fields=["is_active"])
+        return Response({"detail": "Account activated."})
