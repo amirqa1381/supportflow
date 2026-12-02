@@ -114,6 +114,7 @@ REST_FRAMEWORK = {
         "login": "5/minute",
         "register": "5/hour",
         "password_reset": "3/hour",
+        "activate": "10/hour",
     },
 }
 
@@ -129,3 +130,12 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Multi-tenant customer support platform API.",
     "VERSION": "0.1.0",
 }
+
+
+EMAIL_BACKEND = env(
+    "EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend"
+)
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="noreply@supportflow.local")
+FRONTEND_ACTIVATION_URL = env(
+    "FRONTEND_ACTIVATION_URL", default="http://localhost:3000/activate"
+)
