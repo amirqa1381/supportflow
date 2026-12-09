@@ -3,9 +3,18 @@ from rest_framework import serializers
 from rest_framework.generics import CreateAPIView, GenericAPIView
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from rest_framework import status
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from .emails import send_activation_email
-from .serializers import ActivateSerializer, RegisterSerializer
+from .serializers import (
+    ActivateSerializer,
+    RegisterSerializer,
+    LoginSerializer,
+    LogoutSerializer,
+)
 
 
 class RegisterView(CreateAPIView):
@@ -39,3 +48,31 @@ class ActivateAccountView(GenericAPIView):
         user.is_active = True
         user.save(update_fields=["is_active"])
         return Response({"detail": "Account activated."})
+
+
+class LoginView(TokenObtainPairView):
+    serializer_class = LoginSerializer
+    throttle_scope = "login"
+
+
+class RefreshView(TokenRefreshView):
+    throttle_scope = "refresh"
+
+
+class LogoutView(GenericAPIView):
+    serializer_class = LogoutSerializer
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_scope = "logout"
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            RefreshToken(serializer.validated_data["refresh"]).blacklist()
+        except TokenError:
+            return Response(
+                {"detail": "Invalid or expired token."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)

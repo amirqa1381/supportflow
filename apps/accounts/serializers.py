@@ -1,7 +1,9 @@
-from django.contrib.auth import password_validation
+from django.contrib.auth import password_validation, authenticate
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils.translation import gettext_lazy as _
 from django.utils.http import urlsafe_base64_decode
 from rest_framework import serializers
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from .tokens import account_activation_token
 from .models import User
@@ -70,3 +72,18 @@ class ActivateSerializer(serializers.Serializer):
 
         attrs["user"] = user
         return attrs
+
+
+    
+
+class LoginSerializer(TokenObtainPairSerializer):
+    """Normalize the email, then let SimpleJWT authenticate and issue tokens."""
+
+    def validate(self, attrs):
+        key = self.username_field  # "email" for our user model
+        attrs = {**attrs, key: attrs[key].strip().lower()}
+        return super().validate(attrs)
+
+
+class LogoutSerializer(serializers.Serializer):
+    refresh = serializers.CharField()
