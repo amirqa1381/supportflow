@@ -115,6 +115,8 @@ REST_FRAMEWORK = {
         "register": "5/hour",
         "password_reset": "3/hour",
         "activate": "10/hour",
+        "refresh": "30/hour",
+        "logout": "30/hour",
     },
 }
 
