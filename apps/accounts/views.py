@@ -1,6 +1,6 @@
 from django.db import IntegrityError, transaction
 from rest_framework import serializers
-from rest_framework.generics import CreateAPIView, GenericAPIView
+from rest_framework.generics import CreateAPIView, GenericAPIView, RetrieveAPIView
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework import status
@@ -14,6 +14,7 @@ from .serializers import (
     RegisterSerializer,
     LoginSerializer,
     LogoutSerializer,
+    UserSerializer
 )
 
 
@@ -76,3 +77,12 @@ class LogoutView(GenericAPIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+
+class MeView(RetrieveAPIView):
+    """
+    View to retrieve the currently authenticated user's information.
+    """
+    serializer_class = UserSerializer
+    permission_classes = [IsAuthenticated]

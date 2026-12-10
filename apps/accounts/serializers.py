@@ -87,3 +87,14 @@ class LoginSerializer(TokenObtainPairSerializer):
 
 class LogoutSerializer(serializers.Serializer):
     refresh = serializers.CharField()
+
+
+
+class UserSerializer(serializers.ModelSerializer):
+    """
+    Serializer for the user model , for retrieving user information.
+    """
+    class Meta:
+        model = User
+        fields = ["id", "email", "first_name", "last_name", "is_active", "date_joined"]
+        read_only_fields = ["id", "email", "is_active", "date_joined"]

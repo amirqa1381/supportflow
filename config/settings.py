@@ -117,6 +117,7 @@ REST_FRAMEWORK = {
         "activate": "10/hour",
         "refresh": "30/hour",
         "logout": "30/hour",
+        "org_create": "10/hour",
     },
 }
 
