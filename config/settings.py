@@ -26,6 +26,7 @@ INSTALLED_APPS = [
     "apps.organizations",
     "apps.tickets",
     "apps.audit",
+    "apps.common",
 ]
 
 AUTH_USER_MODEL = "accounts.User"
