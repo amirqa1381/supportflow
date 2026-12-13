@@ -1,7 +1,7 @@
 from django.db import IntegrityError, transaction
 from rest_framework import serializers
 from rest_framework.generics import CreateAPIView, GenericAPIView, RetrieveAPIView
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework_simplejwt.exceptions import TokenError
@@ -86,3 +86,9 @@ class MeView(RetrieveAPIView):
     """
     serializer_class = UserSerializer
     permission_classes = [IsAuthenticated]
+
+    def get_object(self):
+        """
+        Retrieve the authenticated user from the request.
+        """
+        return self.request.user

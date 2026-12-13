@@ -4,6 +4,20 @@ from rest_framework import serializers
 from .models import Membership, Organization, Role
 
 
+class OrganizationListSerializer(serializers.ModelSerializer):
+    """
+    Output for "my organizations". Minimum exposure on purpose: every member,
+    including customers, can call it, so `settings` and `is_active` are not
+    included. Staff-only configuration belongs on a separate, role-checked
+    endpoint (Day 3).
+    """
+
+    class Meta:
+        model = Organization
+        fields = ["id", "name", "slug"]
+        read_only_fields = fields
+
+
 class OrganizationCreateSerializer(serializers.ModelSerializer):
     """
     Input: name and slug only. Everything else (is_active, settings, the
