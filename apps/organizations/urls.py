@@ -1,7 +1,7 @@
 from django.urls import path
 
-from .views import OrganizationCreateView
+from .views import OrganizationListCreateView
 
 urlpatterns = [
-    path("", OrganizationCreateView.as_view(), name="organization-create"),
+    path("", OrganizationListCreateView.as_view(), name="organization-list-create"),
 ]
