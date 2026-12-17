@@ -1,5 +1,6 @@
 from django.db import IntegrityError, transaction
 from rest_framework import serializers
+import json
 
 from .models import Membership, Organization, Role
 
@@ -57,3 +58,39 @@ class OrganizationCreateSerializer(serializers.ModelSerializer):
                 {"slug": ["This slug is already taken."]}
             ) from None
         return organization
+
+
+
+class OrganizationDetailSerializer(serializers.ModelSerializer):
+    role = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Organization
+        fields = ["id", "name", "slug", "created_at", "role"]
+        read_only_fields = fields
+
+    def get_role(self, obj):
+        # TODO: the REQUESTER's role, from self.context["request"].membership
+        role = self.context["request"].membership.role
+        return role
+
+
+class OrganizationStaffDetailSerializer(OrganizationDetailSerializer):
+    class Meta(OrganizationDetailSerializer.Meta):
+        fields = OrganizationDetailSerializer.Meta.fields + ["settings"]
+        read_only_fields = fields
+
+
+class OrganizationUpdateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Organization
+        fields = ["name", "settings"]
+
+    def validate_settings(self, value):
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("Settings must be a dictionary.")
+        if len(json.dumps(value, separators=(",", ":")).encode("utf-8")) > 10_000:
+            raise serializers.ValidationError("Settings must not exceed 10 KB.")
+        return value
+
+    
