@@ -1,7 +1,17 @@
-from rest_framework.generics import ListCreateAPIView
+from rest_framework.generics import ListCreateAPIView, RetrieveUpdateAPIView
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 
+from apps.common.permissions import OrganizationPermission
+from .rbac import ORGANIZATION_VIEW, ORGANIZATION_UPDATE, role_has_permission
 from .models import Organization
-from .serializers import OrganizationCreateSerializer, OrganizationListSerializer
+from .serializers import (
+    OrganizationCreateSerializer,
+    OrganizationListSerializer,
+    OrganizationDetailSerializer,
+    OrganizationUpdateSerializer,
+    OrganizationStaffDetailSerializer,
+)
 
 
 class OrganizationListCreateView(ListCreateAPIView):
@@ -41,3 +51,39 @@ class OrganizationListCreateView(ListCreateAPIView):
             memberships__is_active=True,
             is_active=True,
         ).order_by("name", "id")
+
+
+
+class OrganizationDetailView(RetrieveUpdateAPIView):
+    permission_classes = [IsAuthenticated, OrganizationPermission]
+    required_permissions = {"GET": ORGANIZATION_VIEW, "PATCH": ORGANIZATION_UPDATE}
+    http_method_names = ["get", "head", "patch", "options"]
+
+    def get_object(self):
+        # Already loaded and authorized by OrganizationPermission.
+        return self.request.membership.organization
+
+    def _read_serializer_class(self):
+        # Decide by permission, not by role name: the matrix stays the
+        # single source of truth.
+        if role_has_permission(self.request.membership.role, ORGANIZATION_UPDATE):
+            return OrganizationStaffDetailSerializer
+        return OrganizationDetailSerializer
+
+    def get_serializer_class(self):
+        if getattr(self, "swagger_fake_view", False):
+            return OrganizationDetailSerializer
+        if self.request.method == "PATCH":
+            return OrganizationUpdateSerializer
+        return self._read_serializer_class()
+
+    def update(self, request, *args, **kwargs):
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        self.perform_update(serializer)
+        # Respond with the READ shape for this role, same as GET.
+        read_serializer = self._read_serializer_class()(
+            instance, context=self.get_serializer_context()
+        )
+        return Response(read_serializer.data)
