@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Membership, Organization
+from .models import Invitation, Membership, Organization
 
 
 @admin.register(Organization)
@@ -28,3 +28,21 @@ class MembershipAdmin(admin.ModelAdmin):
     readonly_fields = ("id", "joined_at")
     # Avoids rendering a dropdown with every user and organization.
     raw_id_fields = ("user", "organization", "invited_by")
+
+
+@admin.register(Invitation)
+class InvitationAdmin(admin.ModelAdmin):
+    list_display = ("email", "organization", "role", "status", "expires_at", "created_at")
+    list_select_related = ("organization",)
+    list_filter = ("status", "role")
+    search_fields = ("email", "organization__name", "organization__slug")
+    ordering = ("-created_at",)
+    # The hash is shown for debugging only and can never be edited.
+    readonly_fields = ("id", "token_hash", "created_at", "accepted_at")
+    raw_id_fields = ("organization", "invited_by")
+
+    def has_add_permission(self, request):
+        # Invitations are created through the API only: the secure token (and
+        # its hash) must be generated and emailed by the application, and
+        # a hand-made row would have no valid token.
+        return False

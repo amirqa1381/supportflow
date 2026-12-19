@@ -61,3 +61,19 @@ def role_has_permission(role, permission: str) -> bool:
     A typo in a permission code never matches, so the answer is "denied".
     """
     return permission in role_permissions(role)
+
+
+# Who may manage whom (the rule the matrix cannot express, because it depends
+# on the member being acted on). Key: the ACTOR's role. Value: the roles that
+# actor may touch as a target AND may grant as a new role. Roles that are not
+# keys (agent, customer, anything unknown) manage nothing.
+MANAGEABLE_ROLES = {
+    Role.OWNER: frozenset({Role.OWNER, Role.ADMIN, Role.AGENT, Role.CUSTOMER}),
+    Role.ADMIN: frozenset({Role.AGENT, Role.CUSTOMER}),
+}
+
+
+def can_manage_role(actor_role, target_role) -> bool:
+    """True if an actor with `actor_role` may act on a member holding
+    `target_role`, or hand that role out. Unknown roles are denied."""
+    return target_role in MANAGEABLE_ROLES.get(actor_role, frozenset())

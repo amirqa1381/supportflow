@@ -3,6 +3,7 @@ import pytest
 from apps.organizations.models import Role
 from apps.organizations.rbac import (
     ROLE_PERMISSIONS,
+    can_manage_role,
     role_has_permission,
     role_permissions,
 )
@@ -54,3 +55,23 @@ def test_unknown_permission_code_is_denied_for_every_role():
 def test_matrix_cannot_be_modified_at_runtime():
     with pytest.raises(AttributeError):
         ROLE_PERMISSIONS[Role.CUSTOMER].add("organization.update")
+
+
+# --- who may manage whom ------------------------------------------------------
+
+# Written out on purpose, not imported from rbac.py (same reason as above).
+MANAGEABLE = {
+    Role.OWNER: {Role.OWNER, Role.ADMIN, Role.AGENT, Role.CUSTOMER},
+    Role.ADMIN: {Role.AGENT, Role.CUSTOMER},
+}
+
+
+@pytest.mark.parametrize("actor", list(Role))
+@pytest.mark.parametrize("target", list(Role))
+def test_can_manage_role_matches_the_table(actor, target):
+    assert can_manage_role(actor, target) is (target in MANAGEABLE.get(actor, set()))
+
+
+def test_unknown_roles_manage_nothing_and_cannot_be_managed():
+    assert can_manage_role("superhero", Role.CUSTOMER) is False
+    assert can_manage_role(Role.OWNER, "superhero") is False

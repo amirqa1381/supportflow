@@ -1,8 +1,12 @@
-from django.db import IntegrityError, transaction
-from rest_framework import serializers
 import json
 
+from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
+from rest_framework import serializers
+
 from .models import Membership, Organization, Role
+
+User = get_user_model()
 
 
 class OrganizationListSerializer(serializers.ModelSerializer):
@@ -10,7 +14,7 @@ class OrganizationListSerializer(serializers.ModelSerializer):
     Output for "my organizations". Minimum exposure on purpose: every member,
     including customers, can call it, so `settings` and `is_active` are not
     included. Staff-only configuration belongs on a separate, role-checked
-    endpoint (Day 3).
+    endpoint (the detail endpoint).
     """
 
     class Meta:
@@ -60,8 +64,9 @@ class OrganizationCreateSerializer(serializers.ModelSerializer):
         return organization
 
 
-
 class OrganizationDetailSerializer(serializers.ModelSerializer):
+    """Read shape for every member. `role` is the REQUESTER's role."""
+
     role = serializers.SerializerMethodField()
 
     class Meta:
@@ -69,19 +74,25 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "slug", "created_at", "role"]
         read_only_fields = fields
 
-    def get_role(self, obj):
-        # TODO: the REQUESTER's role, from self.context["request"].membership
-        role = self.context["request"].membership.role
-        return role
+    def get_role(self, obj) -> str:
+        # Set by OrganizationPermission, so no extra query.
+        return self.context["request"].membership.role
 
 
 class OrganizationStaffDetailSerializer(OrganizationDetailSerializer):
+    """Read shape for roles that may update the organization (adds settings)."""
+
     class Meta(OrganizationDetailSerializer.Meta):
         fields = OrganizationDetailSerializer.Meta.fields + ["settings"]
         read_only_fields = fields
 
 
 class OrganizationUpdateSerializer(serializers.ModelSerializer):
+    """
+    Input for PATCH. Only name and settings are editable.
+    `settings` is REPLACED as a whole, not merged with the stored value.
+    """
+
     class Meta:
         model = Organization
         fields = ["name", "settings"]
@@ -93,4 +104,32 @@ class OrganizationUpdateSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Settings must not exceed 10 KB.")
         return value
 
-    
+
+class MemberUserSerializer(serializers.ModelSerializer):
+    """The few user fields staff may see about a member. Never more."""
+
+    class Meta:
+        model = User
+        fields = ["id", "email", "first_name", "last_name"]
+        read_only_fields = fields
+
+
+class MemberSerializer(serializers.ModelSerializer):
+    """Output for one membership. `id` is the MEMBERSHIP id, not the user id."""
+
+    user = MemberUserSerializer(read_only=True)
+
+    class Meta:
+        model = Membership
+        fields = ["id", "role", "joined_at", "user"]
+        read_only_fields = fields
+
+
+class MemberRoleUpdateSerializer(serializers.Serializer):
+    """
+    Input for changing a role: `role` only, and it is required.
+    (A plain Serializer, because a ModelSerializer would make `role` optional
+    on a PATCH, so an empty body would "succeed" without changing anything.)
+    """
+
+    role = serializers.ChoiceField(choices=Role.choices)
