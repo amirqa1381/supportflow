@@ -121,6 +121,8 @@ REST_FRAMEWORK = {
         "refresh": "30/hour",
         "logout": "30/hour",
         "org_create": "10/hour",
+        "invite_create": "20/hour",
+        "invite_accept": "10/hour",
     },
 }
 
@@ -144,4 +146,7 @@ EMAIL_BACKEND = env(
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="noreply@supportflow.local")
 FRONTEND_ACTIVATION_URL = env(
     "FRONTEND_ACTIVATION_URL", default="http://localhost:3000/activate"
+)
+FRONTEND_INVITATION_URL = env(
+    "FRONTEND_INVITATION_URL", default="http://localhost:3000/accept-invitation"
 )
