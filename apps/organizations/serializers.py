@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from rest_framework import serializers
 
-from .models import Membership, Organization, Role
+from .models import INVITABLE_ROLES, Invitation, Membership, Organization, Role
 
 User = get_user_model()
 
@@ -133,3 +133,34 @@ class MemberRoleUpdateSerializer(serializers.Serializer):
     """
 
     role = serializers.ChoiceField(choices=Role.choices)
+
+
+class InvitationCreateSerializer(serializers.Serializer):
+    """
+    Input for creating an invitation: email and role only.
+    `owner` is not among the choices, so it is rejected here (and by the DB).
+    """
+
+    email = serializers.EmailField(max_length=255)
+    role = serializers.ChoiceField(choices=[(r.value, r.label) for r in INVITABLE_ROLES])
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+
+class InvitationSerializer(serializers.ModelSerializer):
+    """
+    Output for staff. Deliberately has NO token and NO token_hash: the raw
+    token exists only in the email, and the hash is not for clients either.
+    """
+
+    class Meta:
+        model = Invitation
+        fields = ["id", "email", "role", "status", "created_at", "expires_at"]
+        read_only_fields = fields
+
+
+class InvitationAcceptSerializer(serializers.Serializer):
+    # token_urlsafe(32) is 43 characters; the cap stops absurd inputs from
+    # being hashed.
+    token = serializers.CharField(max_length=128)
