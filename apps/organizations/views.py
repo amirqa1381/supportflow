@@ -1,5 +1,6 @@
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Q
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.generics import (
@@ -13,9 +14,13 @@ from rest_framework.response import Response
 
 from apps.common.permissions import OrganizationPermission
 
-from .models import Membership, Organization, Role
+from .emails import send_invitation_email
+from .invitations import generate_token, hash_token, new_expiry
+from .models import Invitation, InvitationStatus, Membership, Organization, Role
 from .rbac import (
+    INVITATION_MANAGE,
     MEMBER_CHANGE_ROLE,
+    MEMBER_INVITE,
     MEMBER_REMOVE,
     MEMBER_VIEW,
     ORGANIZATION_UPDATE,
@@ -24,6 +29,9 @@ from .rbac import (
     role_has_permission,
 )
 from .serializers import (
+    InvitationAcceptSerializer,
+    InvitationCreateSerializer,
+    InvitationSerializer,
     MemberRoleUpdateSerializer,
     MemberSerializer,
     OrganizationCreateSerializer,
@@ -255,3 +263,213 @@ class MemberDetailView(GenericAPIView):
             target.save(update_fields=["is_active"])
 
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# One message for every way an invitation can be unusable (unknown, used,
+# expired, revoked, wrong person, inactive organization), so nobody can probe
+# which of them it was.
+INVALID_INVITATION = "Invitation is invalid or has expired."
+
+
+class InvitationListCreateView(ListCreateAPIView):
+    """
+    GET  /api/organizations/{org_id}/invitations/  open invitations (staff)
+    POST /api/organizations/{org_id}/invitations/  invite someone by email
+
+    The response never contains the token or its hash.
+    """
+
+    permission_classes = [IsAuthenticated, OrganizationPermission]
+    required_permissions = {"GET": INVITATION_MANAGE, "POST": MEMBER_INVITE}
+
+    @property
+    def throttle_scope(self):
+        # POST only, so listing does not use up the invitation budget.
+        method = getattr(getattr(self, "request", None), "method", None)
+        return "invite_create" if method == "POST" else None
+
+    def get_serializer_class(self):
+        if self.request.method == "POST":
+            return InvitationCreateSerializer
+        return InvitationSerializer
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Invitation.objects.none()
+        return Invitation.objects.filter(
+            organization=self.request.membership.organization,
+            status=InvitationStatus.PENDING,
+            expires_at__gt=timezone.now(),
+        ).order_by("-created_at", "id")
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"]
+        role = serializer.validated_data["role"]
+        actor = request.membership
+        organization = actor.organization
+
+        # Same two-sided idea as role changes: an admin may invite agents and
+        # customers, only an owner may invite admins.
+        if not can_manage_role(actor.role, role):
+            raise PermissionDenied("Your role may not invite this role.")
+
+        raw_token, token_hash = generate_token()
+        try:
+            with transaction.atomic():
+                # The actor is staff, so a clear message leaks nothing.
+                if Membership.objects.filter(
+                    organization=organization,
+                    is_active=True,
+                    user__email__iexact=email,
+                ).exists():
+                    raise ValidationError(
+                        {"email": ["This person is already a member."]}
+                    )
+                # Stale pending invitations must not block a new one through
+                # the partial unique index. Expiry is lazy: no background job.
+                Invitation.objects.filter(
+                    organization=organization,
+                    email__iexact=email,
+                    status=InvitationStatus.PENDING,
+                    expires_at__lte=timezone.now(),
+                ).update(status=InvitationStatus.EXPIRED)
+                invitation = Invitation.objects.create(
+                    organization=organization,
+                    email=email,
+                    role=role,
+                    token_hash=token_hash,
+                    invited_by=request.user,
+                    expires_at=new_expiry(),
+                )
+        except IntegrityError:
+            # A live pending invitation already exists (the partial unique
+            # index is the real guarantee, also when two requests race).
+            raise ValidationError(
+                {"email": ["An invitation for this email is already pending."]}
+            ) from None
+
+        # Send only after the data is committed, so we never email a link
+        # for an invitation that was rolled back.
+        transaction.on_commit(lambda: send_invitation_email(invitation, raw_token))
+
+        return Response(
+            InvitationSerializer(invitation).data, status=status.HTTP_201_CREATED
+        )
+
+
+class InvitationRevokeView(GenericAPIView):
+    """DELETE /api/organizations/{org_id}/invitations/{invitation_id}/"""
+
+    permission_classes = [IsAuthenticated, OrganizationPermission]
+    required_permissions = {"DELETE": INVITATION_MANAGE}
+    http_method_names = ["delete"]
+    serializer_class = InvitationSerializer
+    # Never used for lookups; lets drf-spectacular type invitation_id.
+    queryset = Invitation.objects.none()
+
+    def delete(self, request, *args, **kwargs):
+        actor = request.membership
+        with transaction.atomic():
+            # Tenant-scoped lookup: another organization's invitation is
+            # simply not found. Locked, so a concurrent accept waits.
+            invitation = (
+                Invitation.objects.select_for_update()
+                .filter(
+                    pk=kwargs["invitation_id"],
+                    organization=actor.organization,
+                    status=InvitationStatus.PENDING,
+                )
+                .first()
+            )
+            if invitation is None:
+                raise NotFound
+            if not can_manage_role(actor.role, invitation.role):
+                raise PermissionDenied("Your role may not revoke this invitation.")
+            invitation.status = InvitationStatus.REVOKED
+            invitation.save(update_fields=["status"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class InvitationAcceptView(GenericAPIView):
+    """
+    POST /api/invitations/accept/   {"token": "..."}
+
+    POST, not GET: link prefetchers and mail scanners must not be able to
+    consume an invitation. The caller must be logged in AS the invited email.
+    Every failure returns the same generic 400.
+    """
+
+    permission_classes = [IsAuthenticated]
+    serializer_class = InvitationAcceptSerializer
+    throttle_scope = "invite_accept"
+    http_method_names = ["post"]
+
+    def post(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        token_hash = hash_token(serializer.validated_data["token"])
+        user_email = (request.user.email or "").strip().lower()
+        now = timezone.now()
+
+        try:
+            with transaction.atomic():
+                # Row lock: two simultaneous accepts of one token cannot both
+                # succeed. of=("self",) locks the invitation, not the org.
+                invitation = (
+                    Invitation.objects.select_for_update(of=("self",))
+                    .select_related("organization")
+                    .filter(token_hash=token_hash)
+                    .first()
+                )
+                if (
+                    invitation is None
+                    or invitation.status != InvitationStatus.PENDING
+                    or invitation.expires_at <= now
+                    or not invitation.organization.is_active
+                    or invitation.email != user_email
+                ):
+                    raise ValidationError({"detail": INVALID_INVITATION})
+
+                membership = (
+                    Membership.objects.select_for_update()
+                    .filter(user=request.user, organization_id=invitation.organization_id)
+                    .first()
+                )
+                if membership is not None and membership.is_active:
+                    raise ValidationError({"detail": INVALID_INVITATION})
+
+                if membership is None:
+                    Membership.objects.create(
+                        user=request.user,
+                        organization_id=invitation.organization_id,
+                        role=invitation.role,
+                        invited_by_id=invitation.invited_by_id,
+                    )
+                else:
+                    # A removed member comes back: reactivate the SAME row
+                    # (the unique constraint allows only one per person) and
+                    # RESET everything from the invitation, so a former owner
+                    # invited back as a customer is not an owner again.
+                    membership.is_active = True
+                    membership.role = invitation.role
+                    membership.invited_by_id = invitation.invited_by_id
+                    membership.joined_at = now
+                    membership.save(
+                        update_fields=["is_active", "role", "invited_by", "joined_at"]
+                    )
+
+                invitation.status = InvitationStatus.ACCEPTED
+                invitation.accepted_at = now
+                invitation.save(update_fields=["status", "accepted_at"])
+        except IntegrityError:
+            # Lost a race on the unique (user, organization) constraint.
+            raise ValidationError({"detail": INVALID_INVITATION}) from None
+
+        return Response(
+            {
+                "organization": OrganizationListSerializer(invitation.organization).data,
+                "role": invitation.role,
+            }
+        )
