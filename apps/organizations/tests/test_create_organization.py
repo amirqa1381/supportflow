@@ -27,9 +27,7 @@ def test_create_organization_success(auth_client, user):
 
 
 def test_slug_is_stored_lowercase(auth_client):
-    response = auth_client.post(
-        URL, {"name": "Acme", "slug": "Acme-HQ"}, format="json"
-    )
+    response = auth_client.post(URL, {"name": "Acme", "slug": "Acme-HQ"}, format="json")
 
     assert response.status_code == 201
     assert Organization.objects.filter(slug="acme-hq").exists()
@@ -114,9 +112,7 @@ def test_slug_race_is_a_400_not_a_500(auth_client):
         "validate_slug",
         side_effect=lambda value: value.lower(),
     ):
-        response = auth_client.post(
-            URL, {"name": "New", "slug": "ACME"}, format="json"
-        )
+        response = auth_client.post(URL, {"name": "New", "slug": "ACME"}, format="json")
 
     assert response.status_code == 400
     assert "slug" in response.data
@@ -124,9 +120,7 @@ def test_slug_race_is_a_400_not_a_500(auth_client):
 
 
 def test_membership_failure_rolls_back_the_organization(auth_client):
-    with patch.object(
-        Membership.objects, "create", side_effect=RuntimeError("boom")
-    ):
+    with patch.object(Membership.objects, "create", side_effect=RuntimeError("boom")):
         with pytest.raises(RuntimeError):
             auth_client.post(URL, {"name": "Acme", "slug": "acme"}, format="json")
 

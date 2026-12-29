@@ -130,9 +130,7 @@ def test_malformed_id_in_the_url_gets_404(auth_client):
     assert auth_client.get("/api/organizations/not-a-uuid/").status_code == 404
 
 
-def test_owner_of_one_organization_cannot_patch_another(
-    auth_client, user, make_user
-):
+def test_owner_of_one_organization_cannot_patch_another(auth_client, user, make_user):
     """Cross-tenant WRITE test: the other tenant must be unchanged in the DB."""
     mine = make_org("mine")
     theirs = make_org("theirs", settings={"keep": "me"})

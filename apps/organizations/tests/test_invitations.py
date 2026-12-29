@@ -80,7 +80,9 @@ def test_agent_and_customer_cannot_invite(auth_client, user, org, role):
     join(user, org, role)
 
     response = auth_client.post(
-        invitations_url(org), {"email": "a@example.com", "role": "customer"}, format="json"
+        invitations_url(org),
+        {"email": "a@example.com", "role": "customer"},
+        format="json",
     )
 
     assert response.status_code == 403
@@ -136,7 +138,9 @@ def test_owner_role_cannot_be_invited(auth_client, user, org):
     join(user, org, Role.OWNER)
 
     response = auth_client.post(
-        invitations_url(org), {"email": "anna@example.com", "role": "owner"}, format="json"
+        invitations_url(org),
+        {"email": "anna@example.com", "role": "owner"},
+        format="json",
     )
 
     assert response.status_code == 400
@@ -167,12 +171,19 @@ def test_response_never_contains_the_token_or_its_hash(auth_client, user, org):
     join(user, org, Role.OWNER)
 
     response = auth_client.post(
-        invitations_url(org), {"email": "anna@example.com", "role": "agent"}, format="json"
+        invitations_url(org),
+        {"email": "anna@example.com", "role": "agent"},
+        format="json",
     )
 
     assert response.status_code == 201
     assert set(response.data) == {
-        "id", "email", "role", "status", "created_at", "expires_at"
+        "id",
+        "email",
+        "role",
+        "status",
+        "created_at",
+        "expires_at",
     }
     stored = Invitation.objects.get()
     assert stored.token_hash not in response.content.decode()
@@ -224,7 +235,9 @@ def test_active_member_cannot_be_invited(auth_client, user, org, make_user):
     join(make_user("member@example.com"), org, Role.AGENT)
 
     response = auth_client.post(
-        invitations_url(org), {"email": "Member@example.com", "role": "agent"}, format="json"
+        invitations_url(org),
+        {"email": "Member@example.com", "role": "agent"},
+        format="json",
     )
 
     assert response.status_code == 400
@@ -237,7 +250,9 @@ def test_removed_member_can_be_invited_again(auth_client, user, org, make_user):
     join(make_user("gone@example.com"), org, Role.AGENT, is_active=False)
 
     response = auth_client.post(
-        invitations_url(org), {"email": "gone@example.com", "role": "agent"}, format="json"
+        invitations_url(org),
+        {"email": "gone@example.com", "role": "agent"},
+        format="json",
     )
 
     assert response.status_code == 201
@@ -248,9 +263,13 @@ def test_duplicate_pending_invitation_is_refused_case_insensitively(
 ):
     join(user, org, Role.OWNER)
     url = invitations_url(org)
-    first = auth_client.post(url, {"email": "anna@example.com", "role": "agent"}, format="json")
+    first = auth_client.post(
+        url, {"email": "anna@example.com", "role": "agent"}, format="json"
+    )
 
-    second = auth_client.post(url, {"email": "ANNA@example.com", "role": "agent"}, format="json")
+    second = auth_client.post(
+        url, {"email": "ANNA@example.com", "role": "agent"}, format="json"
+    )
 
     assert first.status_code == 201
     assert second.status_code == 400
@@ -261,28 +280,32 @@ def test_duplicate_pending_invitation_is_refused_case_insensitively(
 def test_a_revoked_invitation_does_not_block_a_new_one(auth_client, user, org):
     join(user, org, Role.OWNER)
     created = auth_client.post(
-        invitations_url(org), {"email": "anna@example.com", "role": "agent"}, format="json"
+        invitations_url(org),
+        {"email": "anna@example.com", "role": "agent"},
+        format="json",
     )
     invitation = Invitation.objects.get(pk=created.data["id"])
     assert auth_client.delete(invitation_url(org, invitation)).status_code == 204
 
     again = auth_client.post(
-        invitations_url(org), {"email": "anna@example.com", "role": "agent"}, format="json"
+        invitations_url(org),
+        {"email": "anna@example.com", "role": "agent"},
+        format="json",
     )
 
     assert again.status_code == 201
 
 
-def test_an_expired_pending_invitation_does_not_block_a_new_one(
-    auth_client, user, org
-):
+def test_an_expired_pending_invitation_does_not_block_a_new_one(auth_client, user, org):
     join(user, org, Role.OWNER)
     old, _ = make_invitation(
         org, "anna@example.com", expires_at=timezone.now() - timedelta(days=1)
     )
 
     response = auth_client.post(
-        invitations_url(org), {"email": "anna@example.com", "role": "agent"}, format="json"
+        invitations_url(org),
+        {"email": "anna@example.com", "role": "agent"},
+        format="json",
     )
 
     assert response.status_code == 201
@@ -330,8 +353,12 @@ def test_list_shows_only_open_invitations_of_this_organization_and_no_secrets(
     make_invitation(
         org, "stale@example.com", expires_at=timezone.now() - timedelta(days=1)
     )
-    make_invitation(org, "done@example.com", status=InvitationStatus.ACCEPTED,
-                    accepted_at=timezone.now())
+    make_invitation(
+        org,
+        "done@example.com",
+        status=InvitationStatus.ACCEPTED,
+        accepted_at=timezone.now(),
+    )
     make_invitation(org, "revoked@example.com", status=InvitationStatus.REVOKED)
     make_invitation(make_org("other"), "elsewhere@example.com")
 
@@ -350,7 +377,9 @@ def test_listing_does_not_consume_the_creation_budget(auth_client, user, org):
         assert auth_client.get(invitations_url(org)).status_code == 200
 
     response = auth_client.post(
-        invitations_url(org), {"email": "anna@example.com", "role": "agent"}, format="json"
+        invitations_url(org),
+        {"email": "anna@example.com", "role": "agent"},
+        format="json",
     )
 
     assert response.status_code == 201
@@ -412,7 +441,10 @@ def test_invitation_of_another_organization_cannot_be_revoked(auth_client, user,
 def test_unknown_or_finished_invitations_cannot_be_revoked(auth_client, user, org):
     join(user, org, Role.OWNER)
     accepted, _ = make_invitation(
-        org, "a@example.com", status=InvitationStatus.ACCEPTED, accepted_at=timezone.now()
+        org,
+        "a@example.com",
+        status=InvitationStatus.ACCEPTED,
+        accepted_at=timezone.now(),
     )
     revoked, _ = make_invitation(org, "b@example.com", status=InvitationStatus.REVOKED)
     unknown = f"{invitations_url(org)}00000000-0000-4000-8000-000000000000/"
@@ -422,7 +454,9 @@ def test_unknown_or_finished_invitations_cannot_be_revoked(auth_client, user, or
     assert auth_client.delete(unknown).status_code == 404
 
 
-def test_revoked_invitation_can_no_longer_be_accepted(auth_client, user, org, make_user):
+def test_revoked_invitation_can_no_longer_be_accepted(
+    auth_client, user, org, make_user
+):
     join(user, org, Role.OWNER)
     invitee = make_user("invitee@example.com")
     invitation, raw_token = make_invitation(org, "invitee@example.com")
