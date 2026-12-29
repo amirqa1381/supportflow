@@ -10,9 +10,7 @@ pytestmark = pytest.mark.django_db
 
 
 def make_org(slug, name=None, **extra):
-    return Organization.objects.create(
-        name=name or slug.title(), slug=slug, **extra
-    )
+    return Organization.objects.create(name=name or slug.title(), slug=slug, **extra)
 
 
 def join(user, org, role=Role.AGENT, is_active=True):
@@ -47,9 +45,7 @@ def test_user_sees_only_their_own_organizations(auth_client, user, make_user):
     assert str(theirs.id) not in str(response.data)
 
 
-def test_user_in_several_organizations_sees_each_once_in_name_order(
-    auth_client, user
-):
+def test_user_in_several_organizations_sees_each_once_in_name_order(auth_client, user):
     for slug, name in [("b-org", "B Org"), ("a-org", "A Org"), ("c-org", "C Org")]:
         join(user, make_org(slug, name))
 
@@ -119,9 +115,7 @@ def test_list_is_paginated_and_counts_only_my_organizations(
     assert response.data["next"] is not None
 
 
-def test_query_count_does_not_grow_with_the_number_of_organizations(
-    auth_client, user
-):
+def test_query_count_does_not_grow_with_the_number_of_organizations(auth_client, user):
     join(user, make_org("first"))
     with CaptureQueriesContext(connection) as one_org:
         assert auth_client.get(URL).status_code == 200

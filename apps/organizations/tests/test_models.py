@@ -18,9 +18,7 @@ def test_db_rejects_slugs_differing_only_by_case():
         with transaction.atomic():
             # bulk_create skips save(), so nothing lowercases "ACME" here.
             # Only the Lower("slug") constraint in PostgreSQL can stop this.
-            Organization.objects.bulk_create(
-                [Organization(name="Other", slug="ACME")]
-            )
+            Organization.objects.bulk_create([Organization(name="Other", slug="ACME")])
 
 
 def test_db_rejects_duplicate_membership(user):

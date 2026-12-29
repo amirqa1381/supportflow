@@ -381,9 +381,7 @@ def test_nobody_can_remove_themselves(auth_client, user, org, add_member):
     assert me.is_active is True
 
 
-def test_removed_member_loses_access_immediately(
-    auth_client, user, org, make_user
-):
+def test_removed_member_loses_access_immediately(auth_client, user, org, make_user):
     join(user, org, Role.OWNER)
     member_user = make_user("leaver@example.com")
     membership = join(member_user, org, Role.AGENT)
@@ -473,7 +471,9 @@ def test_get_on_a_single_member_is_not_available(auth_client, user, org, add_mem
 def test_member_changes_require_authentication(api_client, org, add_member):
     target = add_member(Role.AGENT)
 
-    patched = api_client.patch(member_url(org, target), {"role": "admin"}, format="json")
+    patched = api_client.patch(
+        member_url(org, target), {"role": "admin"}, format="json"
+    )
     deleted = api_client.delete(member_url(org, target))
 
     assert patched.status_code == deleted.status_code == 401

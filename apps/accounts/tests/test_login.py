@@ -10,8 +10,10 @@ PASSWORD = "Str0ng-pass-93"
 @pytest.fixture
 def user():
     return User.objects.create_user(
-        email="user@example.com", password=PASSWORD,
-        first_name="U", last_name="Ser",
+        email="user@example.com",
+        password=PASSWORD,
+        first_name="U",
+        last_name="Ser",
     )
 
 
@@ -40,8 +42,11 @@ def test_login_is_case_insensitive_and_trims(api_client, user):
 @pytest.mark.django_db
 def test_login_failures_return_identical_401(api_client, user):
     User.objects.create_user(
-        email="off@example.com", password=PASSWORD,
-        first_name="O", last_name="Ff", is_active=False,
+        email="off@example.com",
+        password=PASSWORD,
+        first_name="O",
+        last_name="Ff",
+        is_active=False,
     )
     responses = [
         login(api_client, password="wrong-password"),
@@ -73,7 +78,9 @@ def test_logout_blacklists_refresh_token(api_client, user):
     response = api_client.post(reverse("logout"), {"refresh": refresh}, format="json")
     assert response.status_code == status.HTTP_204_NO_CONTENT
 
-    after = api_client.post(reverse("token_refresh"), {"refresh": refresh}, format="json")
+    after = api_client.post(
+        reverse("token_refresh"), {"refresh": refresh}, format="json"
+    )
     assert after.status_code == status.HTTP_401_UNAUTHORIZED
 
 
@@ -113,6 +120,8 @@ def test_refresh_fails_after_user_is_deactivated(api_client, user):
     user.is_active = False
     user.save(update_fields=["is_active"])
 
-    response = api_client.post(reverse("token_refresh"), {"refresh": refresh}, format="json")
+    response = api_client.post(
+        reverse("token_refresh"), {"refresh": refresh}, format="json"
+    )
 
     assert response.status_code == status.HTTP_401_UNAUTHORIZED

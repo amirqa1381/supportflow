@@ -1,5 +1,6 @@
-from pathlib import Path
 from datetime import timedelta
+from pathlib import Path
+
 import environ
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -75,7 +76,9 @@ DATABASES = {
 }
 
 AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {
+        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"
+    },
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
@@ -101,15 +104,14 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework_simplejwt.authentication.JWTAuthentication",
-
     ],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
     "DEFAULT_THROTTLE_CLASSES": [
-    "rest_framework.throttling.AnonRateThrottle",
-    "rest_framework.throttling.UserRateThrottle",
-    "rest_framework.throttling.ScopedRateThrottle",
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+        "rest_framework.throttling.ScopedRateThrottle",
     ],
     "DEFAULT_THROTTLE_RATES": {
         "anon": "100/hour",
@@ -117,10 +119,13 @@ REST_FRAMEWORK = {
         "login": "5/minute",
         "register": "5/hour",
         "password_reset": "3/hour",
+        "password_reset_confirm": "10/hour",
         "activate": "10/hour",
         "refresh": "30/hour",
         "logout": "30/hour",
         "org_create": "10/hour",
+        "invite_create": "20/hour",
+        "invite_accept": "10/hour",
     },
 }
 
@@ -144,4 +149,10 @@ EMAIL_BACKEND = env(
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="noreply@supportflow.local")
 FRONTEND_ACTIVATION_URL = env(
     "FRONTEND_ACTIVATION_URL", default="http://localhost:3000/activate"
+)
+FRONTEND_INVITATION_URL = env(
+    "FRONTEND_INVITATION_URL", default="http://localhost:3000/accept-invitation"
+)
+FRONTEND_PASSWORD_RESET_URL = env(
+    "FRONTEND_PASSWORD_RESET_URL", default="http://localhost:3000/reset-password"
 )

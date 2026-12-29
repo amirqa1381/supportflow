@@ -32,7 +32,14 @@ class MembershipAdmin(admin.ModelAdmin):
 
 @admin.register(Invitation)
 class InvitationAdmin(admin.ModelAdmin):
-    list_display = ("email", "organization", "role", "status", "expires_at", "created_at")
+    list_display = (
+        "email",
+        "organization",
+        "role",
+        "status",
+        "expires_at",
+        "created_at",
+    )
     list_select_related = ("organization",)
     list_filter = ("status", "role")
     search_fields = ("email", "organization__name", "organization__slug")
