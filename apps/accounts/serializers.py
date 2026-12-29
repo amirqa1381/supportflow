@@ -6,7 +6,7 @@ from django.utils.http import urlsafe_base64_decode
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
-from .tokens import account_activation_token
+from .tokens import account_activation_token, password_reset_token
 from .models import User
 
 
@@ -137,3 +137,44 @@ class PasswordResetRequestSerializer(serializers.Serializer):
 
     def validate_email(self, value: str) -> str:
         return value.strip().lower()
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    """
+    Validates the reset link (uid + token) and the new password.
+
+    Mirrors ActivateSerializer: any bad uid/token collapses into one
+    generic error, so we never reveal whether a user or token exists.
+    """
+
+    uid = serializers.CharField()
+    token = serializers.CharField()
+    new_password = serializers.CharField(
+        write_only=True,
+        max_length=128,
+        style={"input_type": "password"},
+    )
+
+    def validate(self, attrs):
+        invalid = serializers.ValidationError(
+            {"detail": "Reset link is invalid or has expired."}
+        )
+        try:
+            pk = urlsafe_base64_decode(attrs["uid"]).decode()
+            user = User.objects.filter(pk=pk, is_active=True).first()
+        except (ValueError, TypeError, OverflowError, DjangoValidationError):
+            raise invalid
+
+        if user is None or not password_reset_token.check_token(
+            user, attrs["token"]
+        ):
+            raise invalid
+
+        # Same password rules the registration flow enforces.
+        try:
+            password_validation.validate_password(attrs["new_password"], user=user)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({"new_password": list(exc.messages)})
+
+        attrs["user"] = user
+        return attrs
