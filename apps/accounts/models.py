@@ -7,11 +7,11 @@ from django.utils.translation import gettext_lazy as _
 from apps.accounts.managers import UserManager
 
 
-
 class User(AbstractBaseUser, PermissionsMixin):
     """
     User model that use email instead of the username for authentication and authorization
     """
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     email = models.EmailField(
         _("email address"),
