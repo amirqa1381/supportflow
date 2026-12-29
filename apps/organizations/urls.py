@@ -11,7 +11,9 @@ from .views import (
 
 urlpatterns = [
     path("", OrganizationListCreateView.as_view(), name="organization-list-create"),
-    path("<uuid:org_id>/", OrganizationDetailView.as_view(), name="organization-detail"),
+    path(
+        "<uuid:org_id>/", OrganizationDetailView.as_view(), name="organization-detail"
+    ),
     path(
         "<uuid:org_id>/members/",
         MemberListView.as_view(),

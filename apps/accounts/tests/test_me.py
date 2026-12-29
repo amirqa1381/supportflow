@@ -50,9 +50,7 @@ def bearer(client, token):
     client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
 
 
-def test_me_returns_current_user_with_real_access_token(
-    api_client, create_active_user
-):
+def test_me_returns_current_user_with_real_access_token(api_client, create_active_user):
     user = create_active_user("anna@example.com")
     tokens = login(api_client, "anna@example.com")
     bearer(api_client, tokens["access"])
@@ -121,9 +119,7 @@ def test_deactivated_user_with_valid_access_token_is_rejected(
     assert response.status_code == 401
 
 
-def test_refresh_token_is_not_accepted_as_access_token(
-    api_client, create_active_user
-):
+def test_refresh_token_is_not_accepted_as_access_token(api_client, create_active_user):
     create_active_user("anna@example.com")
     tokens = login(api_client, "anna@example.com")
     bearer(api_client, tokens["refresh"])

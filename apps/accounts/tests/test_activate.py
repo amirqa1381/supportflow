@@ -20,8 +20,11 @@ def url():
 @pytest.fixture
 def inactive_user():
     return User.objects.create_user(
-        email="a@example.com", password=STRONG_PASSWORD,
-        first_name="A", last_name="B", is_active=False,
+        email="a@example.com",
+        password=STRONG_PASSWORD,
+        first_name="A",
+        last_name="B",
+        is_active=False,
     )
 
 
@@ -79,7 +82,9 @@ def test_activation_rejects_get(api_client, url, inactive_user):
 @pytest.mark.django_db
 def test_activation_ignores_invalid_auth_header(api_client, url, inactive_user):
     response = api_client.post(
-        url, credentials(inactive_user), format="json",
+        url,
+        credentials(inactive_user),
+        format="json",
         HTTP_AUTHORIZATION="Bearer garbage",
     )
 
@@ -91,8 +96,10 @@ def test_register_sends_activation_email(
     api_client, django_capture_on_commit_callbacks
 ):
     payload = {
-        "email": "new@example.com", "password": STRONG_PASSWORD,
-        "first_name": "N", "last_name": "U",
+        "email": "new@example.com",
+        "password": STRONG_PASSWORD,
+        "first_name": "N",
+        "last_name": "U",
     }
     with django_capture_on_commit_callbacks(execute=True):
         response = api_client.post(reverse("register"), payload, format="json")

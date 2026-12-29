@@ -10,4 +10,12 @@ class AccountActivationTokenGenerator(PasswordResetTokenGenerator):
         return f"{super()._make_hash_value(user, timestamp)}{user.is_active}"
 
 
+class PasswordResetToken(PasswordResetTokenGenerator):
+    """Resetting the password of the user."""
+
+    def _make_hash_value(self, user, timestamp):
+        return f"{super()._make_hash_value(user, timestamp)}{user.is_active}"
+
+
+password_reset_token = PasswordResetToken()
 account_activation_token = AccountActivationTokenGenerator()

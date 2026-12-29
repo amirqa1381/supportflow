@@ -70,7 +70,9 @@ def test_register_duplicate_email_is_case_insensitive(api_client, url):
         last_name="User",
     )
 
-    response = api_client.post(url, make_payload(email="TEST@EXAMPLE.COM"), format="json")
+    response = api_client.post(
+        url, make_payload(email="TEST@EXAMPLE.COM"), format="json"
+    )
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST
     assert "email" in response.data
@@ -115,6 +117,7 @@ def test_register_ignores_invalid_token(api_client, url):
     )
 
     assert response.status_code == status.HTTP_201_CREATED
+
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("field", ["first_name", "last_name"])

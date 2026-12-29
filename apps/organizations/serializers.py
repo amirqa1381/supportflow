@@ -142,7 +142,9 @@ class InvitationCreateSerializer(serializers.Serializer):
     """
 
     email = serializers.EmailField(max_length=255)
-    role = serializers.ChoiceField(choices=[(r.value, r.label) for r in INVITABLE_ROLES])
+    role = serializers.ChoiceField(
+        choices=[(r.value, r.label) for r in INVITABLE_ROLES]
+    )
 
     def validate_email(self, value):
         return value.strip().lower()

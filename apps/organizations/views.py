@@ -434,7 +434,9 @@ class InvitationAcceptView(GenericAPIView):
 
                 membership = (
                     Membership.objects.select_for_update()
-                    .filter(user=request.user, organization_id=invitation.organization_id)
+                    .filter(
+                        user=request.user, organization_id=invitation.organization_id
+                    )
                     .first()
                 )
                 if membership is not None and membership.is_active:
@@ -469,7 +471,9 @@ class InvitationAcceptView(GenericAPIView):
 
         return Response(
             {
-                "organization": OrganizationListSerializer(invitation.organization).data,
+                "organization": OrganizationListSerializer(
+                    invitation.organization
+                ).data,
                 "role": invitation.role,
             }
         )
