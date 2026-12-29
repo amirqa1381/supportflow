@@ -1,5 +1,6 @@
-from pathlib import Path
 from datetime import timedelta
+from pathlib import Path
+
 import environ
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -118,6 +119,7 @@ REST_FRAMEWORK = {
         "login": "5/minute",
         "register": "5/hour",
         "password_reset": "3/hour",
+        "password_reset_confirm": "10/hour",
         "activate": "10/hour",
         "refresh": "30/hour",
         "logout": "30/hour",
