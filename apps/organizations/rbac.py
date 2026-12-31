@@ -115,16 +115,20 @@ AGENT_ASSIGNED_ONLY_PERMISSIONS = frozenset(
 )
 
 
+UNRESTRICTED_TICKET_ROLES = frozenset({Role.OWNER, Role.ADMIN})
+
+
 def can_act_on_ticket(actor_role, permission: str, *, is_assignee: bool) -> bool:
     """True if `actor_role` may exercise `permission` on a ticket.
 
-    Most ticket permissions depend only on the role. `ticket.change_status`
-    and `ticket.change_priority` are the exception: an agent may exercise them
-    only on a ticket they are assigned to, so the caller must pass whether the
-    actor is that ticket's assignee.
+    Change-status and change-priority are limited to the assignee for every
+    role that is not listed in UNRESTRICTED_TICKET_ROLES (fail safe).
     """
     if not role_has_permission(actor_role, permission):
         return False
-    if permission in AGENT_ASSIGNED_ONLY_PERMISSIONS and actor_role == Role.AGENT:
+    if (
+        permission in AGENT_ASSIGNED_ONLY_PERMISSIONS
+        and actor_role not in UNRESTRICTED_TICKET_ROLES
+    ):
         return is_assignee
     return True
