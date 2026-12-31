@@ -2,6 +2,7 @@ import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
+from apps.accounts.models import User
 from apps.organizations.models import Membership, Organization, Role
 
 URL = "/api/organizations/"
@@ -145,3 +146,29 @@ def test_listing_does_not_consume_the_creation_throttle(auth_client):
     response = auth_client.post(URL, {"name": "Acme", "slug": "acme"}, format="json")
 
     assert response.status_code == 201
+
+
+@pytest.mark.django_db
+def test_removed_member_does_not_see_org_even_if_others_are_active(
+    auth_client, user
+):
+    other = User.objects.create_user(
+        email="other@example.com",
+        password="Str0ng-Passw0rd!",
+        first_name="Ali",
+        last_name="Karimi",
+    )
+    removed_org = Organization.objects.create(name="Removed", slug="removed")
+    visible_org = Organization.objects.create(name="Visible", slug="visible")
+
+    Membership.objects.create(
+        user=user, organization=removed_org, role="agent", is_active=False
+    )
+    Membership.objects.create(user=other, organization=removed_org, role="owner")
+    Membership.objects.create(user=user, organization=visible_org, role="owner")
+
+    response = auth_client.get("/api/organizations/")
+
+    assert response.status_code == 200
+    ids = [item["id"] for item in response.data["results"]]
+    assert ids == [str(visible_org.id)]

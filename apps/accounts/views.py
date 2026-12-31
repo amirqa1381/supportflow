@@ -1,3 +1,5 @@
+import logging
+
 from django.db import IntegrityError, transaction
 from rest_framework import serializers
 from rest_framework.generics import CreateAPIView, GenericAPIView, RetrieveUpdateAPIView
@@ -21,9 +23,12 @@ from .serializers import (
     LogoutSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
+    ProfileUpdateSerializer,
     UserSerializer,
+    ChangePasswordSerializer,
 )
-from .models import User
+
+logger = logging.getLogger(__name__)
 
 
 class RegisterView(CreateAPIView):
@@ -74,7 +79,7 @@ class LogoutView(GenericAPIView):
     serializer_class = LogoutSerializer
     permission_classes = [AllowAny]
     authentication_classes = []
-    throttle_scope = ("logout",)
+    throttle_scope = "logout"
 
     def post(self, request):
         serializer = self.get_serializer(data=request.data)
@@ -140,7 +145,11 @@ class PasswordResetRequestView(GenericAPIView):
 
         user = User.objects.filter(email__iexact=email, is_active=True).first()
         if user is not None:
-            send_password_reset_email(user)
+            try:
+                send_password_reset_email(user)
+            except Exception:
+                # A 500 only for real accounts would reveal that they exist.
+                logger.exception("Password reset email failed for user %s", user.pk)
 
         return Response(
             {
@@ -151,6 +160,16 @@ class PasswordResetRequestView(GenericAPIView):
             }
         )
 
+
+def revoke_refresh_tokens(user):
+    tokens = OutstandingToken.objects.filter(
+        user=user, blacklistedtoken__isnull=True
+    )
+
+    BlacklistedToken.objects.bulk_create(
+        [BlacklistedToken(token=token) for token in tokens],
+        ignore_conflicts=True,
+    )
 
 class PasswordResetConfirmView(GenericAPIView):
     """
@@ -170,12 +189,34 @@ class PasswordResetConfirmView(GenericAPIView):
         serializer.is_valid(raise_exception=True)
         user = serializer.validated_data["user"]
 
-        user.set_password(serializer.validated_data["new_password"])
-        user.save(update_fields=["password"])
+        # All or nothing: never a new password with old tokens still alive.
+        with transaction.atomic():
+            user.set_password(serializer.validated_data["new_password"])
+            user.save(update_fields=["password"])
 
-        # Kill every refresh token issued before the reset, so a stolen
-        # token can't keep the account open. Access tokens live <= 10 min.
-        for outstanding in OutstandingToken.objects.filter(user=user):
-            BlacklistedToken.objects.get_or_create(token=outstanding)
+            # Kill every refresh token. Access tokens live <= 10 min.
+            revoke_refresh_tokens(user=user)
 
         return Response({"detail": "Password has been reset."})
+
+
+class ChangePasswordView(GenericAPIView):
+    """
+    View class for changing the password , but here user has logged in 
+    and we get the current password from it
+    """
+
+    permission_classes = [IsAuthenticated]
+    serializer_class = ChangePasswordSerializer
+    throttle_scope = "password_change"
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = request.user
+        with transaction.atomic():
+            user.set_password(serializer.validated_data["new_password"])
+            user.save(update_fields=["password"])
+
+            revoke_refresh_tokens(user=user)
+        return Response(status=status.HTTP_204_NO_CONTENT)

@@ -3,6 +3,7 @@ import pytest
 from apps.organizations.models import Role
 from apps.organizations.rbac import (
     ROLE_PERMISSIONS,
+    can_act_on_ticket,
     can_manage_role,
     role_has_permission,
     role_permissions,
@@ -19,13 +20,27 @@ ALL_CODES = [
     "member.change_role",
     "member.remove",
     "invitation.manage",
+    "ticket.create",
+    "ticket.view_all",
+    "ticket.view_own",
+    "ticket.change_status",
+    "ticket.change_priority",
+    "ticket.assign",
 ]
 
 EXPECTED = {
     Role.OWNER: set(ALL_CODES),
     Role.ADMIN: set(ALL_CODES),
-    Role.AGENT: {"organization.view", "member.view"},
-    Role.CUSTOMER: {"organization.view"},
+    Role.AGENT: {
+        "organization.view",
+        "member.view",
+        "ticket.create",
+        "ticket.view_all",
+        "ticket.view_own",
+        "ticket.change_status",
+        "ticket.change_priority",
+    },
+    Role.CUSTOMER: {"organization.view", "ticket.create", "ticket.view_own"},
 }
 
 
@@ -75,3 +90,24 @@ def test_can_manage_role_matches_the_table(actor, target):
 def test_unknown_roles_manage_nothing_and_cannot_be_managed():
     assert can_manage_role("superhero", Role.CUSTOMER) is False
     assert can_manage_role(Role.OWNER, "superhero") is False
+
+
+# --- ticket: an agent may only touch tickets assigned to them ------------------
+
+# Written out on purpose, not imported from rbac.py (same reason as above).
+ASSIGNED_ONLY = {"ticket.change_status", "ticket.change_priority"}
+
+
+@pytest.mark.parametrize("role", list(Role))
+@pytest.mark.parametrize("code", ALL_CODES)
+@pytest.mark.parametrize("is_assignee", [True, False])
+def test_can_act_on_ticket_matches_the_table(role, code, is_assignee):
+    expected = code in EXPECTED[role] and not (
+        role == Role.AGENT and code in ASSIGNED_ONLY and not is_assignee
+    )
+    assert can_act_on_ticket(role, code, is_assignee=is_assignee) is expected
+
+
+def test_unknown_role_can_act_on_no_ticket():
+    for code in ALL_CODES:
+        assert can_act_on_ticket("superhero", code, is_assignee=True) is False

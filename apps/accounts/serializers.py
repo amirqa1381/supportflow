@@ -1,7 +1,5 @@
-from dataclasses import fields
-from django.contrib.auth import password_validation, authenticate
+from django.contrib.auth import password_validation
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.utils.translation import gettext_lazy as _
 from django.utils.http import urlsafe_base64_decode
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
@@ -97,12 +95,12 @@ class UserSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ["id", "email", "first_name", "last_name", "date_joined"]
-        read_only_fields = ["id", "email", "date_joined"]
+        fields = ["id", "email", "first_name", "last_name", "phone", "date_joined"]
+        read_only_fields = fields
 
 
 
-class ProfileUpdateSerialzer(serializers.ModelSerializer):
+class ProfileUpdateSerializer(serializers.ModelSerializer):
     """Input for PATCH /me/: first name, last name and phone only."""
 
     class Meta:
@@ -178,3 +176,30 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
 
         attrs["user"] = user
         return attrs
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    """Input for changing the password of the logged-in user."""
+
+    old_password = serializers.CharField(write_only=True, max_length=128)
+    new_password = serializers.CharField(write_only=True, max_length=128)
+    confirm_password = serializers.CharField(write_only=True, max_length=128)
+
+    def validate_old_password(self, value):
+        if not self.context["request"].user.check_password(value):
+            raise serializers.ValidationError("Wrong password.")
+        return value
+
+    def validate(self, attrs):
+        if attrs["new_password"] != attrs["confirm_password"]:
+            raise serializers.ValidationError(
+                {"confirm_password": "Passwords do not match."}
+            )
+        try:
+            password_validation.validate_password(
+                attrs["new_password"], user=self.context["request"].user
+            )
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({"new_password": list(exc.messages)})
+        return attrs
+        
