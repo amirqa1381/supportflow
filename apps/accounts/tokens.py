@@ -11,7 +11,10 @@ class AccountActivationTokenGenerator(PasswordResetTokenGenerator):
 
 
 class PasswordResetToken(PasswordResetTokenGenerator):
-    """Resetting the password of the user."""
+    """Token for password reset links only."""
+
+    # Its own salt, so reset and activation tokens are not interchangeable.
+    key_salt = "apps.accounts.tokens.PasswordResetToken"
 
     def _make_hash_value(self, user, timestamp):
         return f"{super()._make_hash_value(user, timestamp)}{user.is_active}"

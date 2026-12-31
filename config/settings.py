@@ -126,6 +126,7 @@ REST_FRAMEWORK = {
         "org_create": "10/hour",
         "invite_create": "20/hour",
         "invite_accept": "10/hour",
+        "password_change": "5/hour",
     },
 }
 
